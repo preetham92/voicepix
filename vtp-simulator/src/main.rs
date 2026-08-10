@@ -1,3 +1,5 @@
+mod channel;
+
 use vtp_core::framing::{Packet, PacketHeader, PacketType};
 use vtp_core::reliability::{ReliabilityReceiver, ReliabilitySender, SendResult, SequenceNumber};
 use vtp_core::session::{SessionEvent, SessionMachine, SessionRole, SessionState};
