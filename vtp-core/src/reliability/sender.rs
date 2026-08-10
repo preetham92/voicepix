@@ -63,6 +63,7 @@ pub enum TimeoutResult {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReliabilitySender {
     next_sequence: SequenceNumber,
+    oldest_sequence: Option<SequenceNumber>,
     window_size: u16,
     outstanding: BTreeMap<u16, OutstandingPacket>,
     failed: bool,
@@ -83,6 +84,7 @@ impl ReliabilitySender {
             next_sequence: initial_sequence,
             window_size,
             outstanding: BTreeMap::new(),
+            oldest_sequence: None,
             failed: false,
         }
     }
@@ -121,6 +123,10 @@ impl ReliabilitySender {
         self.outstanding
             .insert(sequence.value(), OutstandingPacket::new(sequence, payload));
 
+        if self.oldest_sequence.is_none() {
+            self.oldest_sequence = Some(sequence);
+        }
+
         self.next_sequence = self.next_sequence.next();
 
         SendResult::Sent(sequence)
@@ -140,11 +146,8 @@ impl ReliabilitySender {
         }
 
         let oldest = self
-            .outstanding
-            .values()
-            .next()
-            .expect("outstanding map cannot be empty")
-            .sequence;
+            .oldest_sequence
+            .expect("outstanding map cannot be empty");
 
         let distance_to_ack = oldest.forward_distance(acknowledged);
 
@@ -163,6 +166,12 @@ impl ReliabilitySender {
             .into_iter()
             .filter(|key| self.outstanding.remove(key).is_some())
             .count();
+
+        if self.outstanding.is_empty() {
+            self.oldest_sequence = None;
+        } else {
+            self.oldest_sequence = Some(acknowledged.next());
+        }
 
         if removed == 0 {
             AckResult::DuplicateOrStale

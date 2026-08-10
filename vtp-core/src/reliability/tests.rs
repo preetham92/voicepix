@@ -288,3 +288,27 @@ fn receiver_does_not_duplicate_buffered_delivery() {
         }
     );
 }
+
+#[test]
+fn sender_acknowledgement_handles_sequence_wraparound() {
+    let mut sender = ReliabilitySender::with_window(SequenceNumber::new(u16::MAX - 1), 4);
+
+    sender.send(b"65534".to_vec());
+    sender.send(b"65535".to_vec());
+    sender.send(b"0".to_vec());
+    sender.send(b"1".to_vec());
+
+    let result = sender.acknowledge(SequenceNumber::new(0));
+
+    assert_eq!(
+        result,
+        AckResult::Advanced {
+            acknowledged: SequenceNumber::new(0),
+            removed: 3,
+        }
+    );
+
+    assert_eq!(sender.outstanding_count(), 1);
+
+    assert!(sender.outstanding(SequenceNumber::new(1)).is_some());
+}
